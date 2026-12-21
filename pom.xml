@@ -8,7 +8,16 @@
     <artifactId>BCLauncher</artifactId>
     <version>1.0-SNAPSHOT</version>
 
+    <licenses>
+        <license>
+            <name>Mozilla Public License 2.0</name>
+            <url>https://www.mozilla.org/MPL/2.0/</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
     <properties>
+        <windows.icon/>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -56,6 +65,14 @@
 
     <build>
         <resources>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF/BCLauncher</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>src/main/resources</directory>
                 <includes>
@@ -108,6 +125,9 @@
                                 </filter>
                             </filters>
                             <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer">
+                                    <addHeader>false</addHeader>
+                                </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>ru.minelab.launcher.BCLauncher</mainClass>
@@ -130,6 +150,15 @@
 
     <profiles>
         <profile>
+            <id>local-windows-icon</id>
+            <activation>
+                <file><exists>packaging/windows/bclauncher.ico</exists></file>
+            </activation>
+            <properties>
+                <windows.icon>${project.basedir}/packaging/windows/bclauncher.ico</windows.icon>
+            </properties>
+        </profile>
+        <profile>
             <id>windows-exe-local</id>
             <build>
                 <plugins>
@@ -150,7 +179,7 @@
                                     <jar>${project.build.directory}/${project.build.finalName}.jar</jar>
                                     <errTitle>BCLauncher</errTitle>
                                     <downloadUrl>https://adoptium.net/temurin/releases/?version=21</downloadUrl>
-                                    <icon>${project.basedir}/packaging/windows/bclauncher.ico</icon>
+                                    <icon>${windows.icon}</icon>
                                     <chdir>.</chdir>
                                     <classPath>
                                         <mainClass>ru.minelab.launcher.BCLauncher</mainClass>

@@ -16,7 +16,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.util.Optional;
 
 public final class LauncherTheme {
     static {
@@ -55,19 +55,16 @@ public final class LauncherTheme {
         component.setFont(UIManager.getFont("Label.font").deriveFont(style, (float) px(size)));
     }
 
-    static BufferedImage image(String name) {
+    static Optional<BufferedImage> artwork(String name) {
         try (var stream = LauncherTheme.class.getResourceAsStream("/ui/" + name)) {
-            if (stream == null) {
-                throw new IllegalStateException("Нет ресурса /ui/" + name);
-            }
-            return ImageIO.read(stream);
+            return stream == null ? Optional.empty() : Optional.ofNullable(ImageIO.read(stream));
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            return Optional.empty();
         }
     }
 
     static BufferedImage logo(int size) {
-        BufferedImage logo = image("bestcraft-logo.png");
+        BufferedImage logo = artwork("bestcraft-logo.png").orElseGet(DefaultArtwork::badge);
         BufferedImage result = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = result.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);

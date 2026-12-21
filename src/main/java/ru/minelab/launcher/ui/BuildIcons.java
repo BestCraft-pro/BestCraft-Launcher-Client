@@ -88,8 +88,25 @@ final class BuildIcons {
     }
 
     private static BufferedImage grassBlock() {
+        return LauncherTheme.artwork("grass-block.jpg").map(BuildIcons::cropBlock)
+                .orElseGet(BuildIcons::defaultBlock);
+    }
+
+    private static BufferedImage defaultBlock() {
+        var grass = texture(new Color(112, 184, 68), new Color(80, 152, 54), new Color(156, 207, 89), 0);
+        var earth = texture(new Color(150, 97, 63), new Color(112, 71, 48), new Color(183, 132, 82), 0);
+        for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 3 + (x * 7 % 5) / 2; y++) earth.setRGB(x, y, grass.getRGB(x, y));
+        }
+        var block = new BufferedImage(48, 48, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = block.createGraphics();
+        drawCube(g, grass, earth, earth);
+        g.dispose();
+        return block;
+    }
+
+    private static BufferedImage cropBlock(BufferedImage source) {
         // The source is a complete illustration. Use its six edges as the icon silhouette.
-        BufferedImage source = LauncherTheme.image("grass-block.jpg");
         BufferedImage icon = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = icon.createGraphics();
         try {
@@ -159,7 +176,7 @@ final class BuildIcons {
         }
         if (type == 2) {
             g.setColor(new Color(56, 233, 225)); g.fillRect(3, 3, 3, 2);g.fillRect(11, 9, 3, 3);g.fillRect(7, 13, 2, 2);
-        } else {
+        } else if (type == 1) {
             g.setColor(new Color(228, 172, 92));g.fillRect(2, 2, 3, 2);g.fillRect(10, 4, 3, 2);g.fillRect(6, 11, 4, 2);
         }
         g.dispose();
@@ -175,6 +192,10 @@ final class BuildIcons {
         var top = textures[kind];
         var left = kind == 1 ? textures[4] : top;
         var right = kind == 1 ? textures[3] : top;
+        drawCube(g, top, left, right);
+    }
+
+    private static void drawCube(Graphics2D g, BufferedImage top, BufferedImage left, BufferedImage right) {
         g.drawImage(top, new AffineTransform(1.3125, .75, -1.3125, .75, 24, 0), null);
         g.drawImage(left, new AffineTransform(1.3125, .75, 0, 1.5, 3, 12), null);
         g.drawImage(right, new AffineTransform(1.3125, -.75, 0, 1.5, 24, 24), null);

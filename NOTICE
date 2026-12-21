@@ -1,0 +1,20 @@
+BestCraft Launcher
+
+The launcher source code, tests and build scripts are covered by the
+Mozilla Public License, version 2.0 (SPDX-License-Identifier: MPL-2.0).
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Source repository
+https://github.com/BestCraft-pro/BestCraft-Launcher-Client
+
+Include the corresponding source or a link accessible to recipients
+when distributing a build. See section 3.2 of the license.
+
+The optional artwork supplied separately for official builds is excluded
+from this license. This license grants no rights to the BestCraft marks.
+Third-party components retain their own licenses. Rubik and Pixelify Sans
+are distributed under the SIL Open Font License 1.1. Their notices and
+license texts are included in ui/fonts in the application archive.

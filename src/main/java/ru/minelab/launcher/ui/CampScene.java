@@ -19,10 +19,15 @@ import static ru.minelab.launcher.ui.LauncherTheme.px;
 /** Home surface. All actions are normal Swing buttons, including the ones over the scene. */
 final class CampScene extends JPanel {
     private static final Map<HomeBackground, BufferedImage> ART = Map.of(
-            HomeBackground.CABIN, LauncherTheme.image("cabin.png"),
-            HomeBackground.WINTER_LAKE, LauncherTheme.image("winter-lake.png"),
-            HomeBackground.CAMPFIRE, LauncherTheme.image("campfire.png"),
-            HomeBackground.FIREPLACE, LauncherTheme.image("fireplace.png"));
+            HomeBackground.CABIN, scene("cabin.png", HomeBackground.CABIN),
+            HomeBackground.WINTER_LAKE, scene("winter-lake.png", HomeBackground.WINTER_LAKE),
+            HomeBackground.CAMPFIRE, scene("campfire.png", HomeBackground.CAMPFIRE),
+            HomeBackground.FIREPLACE, scene("fireplace.png", HomeBackground.FIREPLACE));
+
+    private static BufferedImage scene(String name, HomeBackground background) {
+        return LauncherTheme.artwork(name).orElseGet(() -> DefaultArtwork.background(background));
+    }
+
     private final LauncherPanel ui;
     private final BufferedImage logo;
     final GameButton home, friends, servers, profile, builds, catalog, active, selected;

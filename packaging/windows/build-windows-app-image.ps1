@@ -18,12 +18,10 @@ if (-not (Test-Path $jpackagePath)) {
     throw "Не найден jpackage.exe в $env:JAVA_HOME\\bin. Нужен именно JDK 21."
 }
 
-if (-not (Test-Path $jarPath)) {
-    Write-Host "Jar не найден, собираю проект через Maven..." -ForegroundColor Cyan
-    & mvn -q -DskipTests package
-    if ($LASTEXITCODE -ne 0) {
-        throw "Сборка Maven завершилась ошибкой."
-    }
+# Rebuild so that the packaged resources reflect this checkout.
+& mvn -q -DskipTests clean package
+if ($LASTEXITCODE -ne 0) {
+    throw "Сборка Maven завершилась ошибкой."
 }
 
 New-Item -ItemType Directory -Force -Path $destRoot | Out-Null
@@ -33,17 +31,22 @@ if (Test-Path $destPath) {
     Remove-Item -Recurse -Force $destPath
 }
 
-& $jpackagePath `
-    --type app-image `
-    --name "BCLauncher" `
-    --input $inputPath `
-    --main-jar "BCLauncher-1.0-SNAPSHOT.jar" `
-    --main-class "ru.minelab.launcher.BCLauncher" `
-    --dest $destPath `
-    --icon $iconPath `
-    --vendor "BestCraft" `
-    --app-version "1.0.0" `
-    --java-options "-Dfile.encoding=UTF-8"
+$jpackageArgs = @(
+    "--type", "app-image",
+    "--name", "BCLauncher",
+    "--input", $inputPath,
+    "--main-jar", "BCLauncher-1.0-SNAPSHOT.jar",
+    "--main-class", "ru.minelab.launcher.BCLauncher",
+    "--dest", $destPath,
+    "--vendor", "BestCraft",
+    "--app-version", "1.0.0",
+    "--java-options", "-Dfile.encoding=UTF-8"
+)
+if (Test-Path $iconPath) {
+    $jpackageArgs += @("--icon", $iconPath)
+}
+
+& $jpackagePath @jpackageArgs
 
 if ($LASTEXITCODE -ne 0) {
     throw "jpackage завершился с ошибкой."

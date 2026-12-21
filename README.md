@@ -2,6 +2,18 @@
 
 Универсальный лаунчер Minecraft Java Edition с каталогом серверов BestCraft. Для самого лаунчера нужна Java 21 или новее. Совместимую Java для игры подбирает лаунчер. Предпочитаемую Java можно указать в настройках сборки.
 
+BestCraft Launcher — неофициальный проект. Mojang и Microsoft не связаны с ним и не одобряли его.
+
+## Лицензия
+
+Код лаунчера, тесты и сценарии сборки распространяются под [Mozilla Public License 2.0](LICENSE).
+При распространении JAR или EXE предоставьте получателям соответствующие исходники под MPL 2.0
+или доступную им ссылку на эту версию исходников. Подробности см. в [NOTICE](NOTICE).
+
+Лицензия кода не распространяется на отдельно поставляемую графику и не даёт прав на товарные знаки.
+Rubik и Pixelify Sans распространяются под SIL Open Font License 1.1. Тексты лицензий находятся
+в [каталоге шрифтов](src/main/resources/ui/fonts) и внутри JAR.
+
 ## Быстрый старт
 
 - Выберите категорию и версию Minecraft. Доступны релизы, снапшоты, Beta и Alpha из манифеста Mojang. Для чистого клиента выберите Vanilla. Поддержка Fabric, Forge и OptiFine зависит от версии игры и доступности соответствующего загрузчика.
@@ -131,6 +143,26 @@ java -jar target/BCLauncher-1.0-SNAPSHOT.jar
 mvn -q exec:java
 ```
 
+### Оформление сборки
+
+В чистой копии проекта лаунчер сам рисует четыре фона, знак приложения и значок сборки.
+Расположение кнопок и выбор фона в настройках остаются прежними.
+
+Для официальной сборки положите локальные файлы в следующие каталоги. Git их игнорирует.
+
+| Каталог | Файлы |
+| --- | --- |
+| `src/main/resources/ui/` | `bestcraft-logo.png`, `grass-block.jpg`, `cabin.png`, `campfire.png`, `fireplace.png`, `winter-lake.png` |
+| `packaging/windows/` | `bclauncher.ico` |
+
+Чтобы проверить наличие всего комплекта и собрать JAR, выполните
+
+```bash
+mvn -Dbestcraft.official=true clean verify
+```
+
+Для смены комплекта используйте чистую сборку, чтобы в `target` не остались изображения от предыдущего запуска Maven.
+
 ## Windows EXE
 
 Для Windows подготовлена упаковка через `jpackage`, чтобы получить папку с `BCLauncher.exe` и встроенной Java.
@@ -146,7 +178,6 @@ mvn -q exec:java
 ```text
 packaging/windows/build-windows-app-image.ps1
 packaging/windows/build-windows-app-image.bat
-packaging/windows/bclauncher.ico
 ```
 
 Сборка на Windows:
@@ -161,7 +192,7 @@ packaging\windows\build-windows-app-image.bat
 dist\windows\app-image\BCLauncher\BCLauncher.exe
 ```
 
-Такой вариант удобен для раздачи игрокам: Java внутри уже упакована, и системная иконка будет не дефолтной jar/java, а вашей Windows-иконкой.
+Полученная папка содержит Java. При наличии локального `bclauncher.ico` упаковщик использует его для EXE.
 
 ### Локальная EXE-сборка на Mac/Linux
 
@@ -174,7 +205,7 @@ dist\windows\app-image\BCLauncher\BCLauncher.exe
 Или напрямую:
 
 ```bash
-mvn -q -Pwindows-exe-local -DskipTests package
+mvn -q -Pwindows-exe-local -DskipTests clean package
 ```
 
 Готовый файл появится здесь:

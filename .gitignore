@@ -91,6 +91,15 @@ docker-compose.override.yml
 *.sqlite*
 *.db
 
+# Optional artwork for official builds. Keep these files local.
+/packaging/windows/bclauncher.ico
+/src/main/resources/ui/bestcraft-logo.png
+/src/main/resources/ui/cabin.png
+/src/main/resources/ui/campfire.png
+/src/main/resources/ui/fireplace.png
+/src/main/resources/ui/grass-block.jpg
+/src/main/resources/ui/winter-lake.png
+
 # Local alternatives to the packaged artwork
 /src/main/resources/ui/guardian.png
 /src/main/resources/ui/chart.jpg
