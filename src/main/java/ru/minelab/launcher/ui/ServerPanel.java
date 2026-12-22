@@ -33,11 +33,20 @@ import static ru.minelab.launcher.ui.LauncherTheme.*;
 final class ServerPanel extends LauncherPanel.Card {
     private final LauncherConfig config;
     private AccountFavorites account;
-    private boolean loginUnavailable;
+    enum LocalFavorites {
+        GUEST(""), OFFLINE("Гостевое избранное. Повторите вход в профиле"),
+        NO_ACCESS("Войдите заново и разрешите синхронизацию избранного"),
+        EXPIRED("Срок входа истёк. Войдите снова в профиле");
+
+        final String note;
+        LocalFavorites(String note) { this.note = note; }
+    }
+
+    private LocalFavorites local = LocalFavorites.GUEST;
     private final JPanel syncBar = transparent(new BorderLayout(px(4), 0));
     private final JLabel syncNote = label("", 12, Font.PLAIN);
     private final JButton merge = button("Добавить", null, "nav");
-    private final JButton skip = button("Пропустить", null, "nav");
+    private final JButton skip = button("Не переносить", null, "nav");
     final ServerFilters filters = new ServerFilters(this::applyFilters);
     private List<Entry> currentPage = List.of();
     private final BestCraftCatalog catalog = new BestCraftCatalog();
@@ -107,6 +116,10 @@ final class ServerPanel extends LauncherPanel.Card {
         heading.add(toolbar);
         filters.bindFilters(() -> account != null && filters.favorites() ? account.entries() : currentPage);
         filters.source.addActionListener(e -> changeSource());
+        filters.favoritesButton.addActionListener(e -> {
+            if (filters.favorites()) filters.source.setSelectedItem(ServerFilters.Source.ALL);
+            else showFavorites();
+        });
         var lower = transparent(new BorderLayout(0, px(4)));
         lower.add(filters);
         syncBar.add(syncNote);
@@ -245,10 +258,19 @@ final class ServerPanel extends LauncherPanel.Card {
         reload();
     }
 
-    void bindFavorites(Path directory, BestCraftClient api, String token, long owner, Runnable unauthorized) {
+    void showFavorites() {
+        filters.compatible.setSelected(false);
+        filters.minimum.setValue(0);
+        if (filters.mode.getItemCount() > 0) filters.mode.setSelectedIndex(0);
+        search.setText("");
+        filters.source.setSelectedItem(ServerFilters.Source.FAVORITES);
+    }
+
+    void bindFavorites(Path directory, BestCraftClient api, String token, long owner,
+                       java.util.function.IntConsumer accessLost) {
         unbindFavorites();
         account = new AccountFavorites(directory, api, token, owner, List.copyOf(config.favorites),
-                this::favoritesChanged, unauthorized);
+                this::favoritesChanged, accessLost);
         favoritesChanged();
     }
 
@@ -262,9 +284,9 @@ final class ServerPanel extends LauncherPanel.Card {
         favoritesChanged();
     }
 
-    void loginUnavailable(boolean unavailable) {
-        if (loginUnavailable == unavailable) return;
-        loginUnavailable = unavailable;
+    void localFavorites(LocalFavorites reason) {
+        if (local == reason) return;
+        local = reason;
         favoritesChanged();
     }
 
@@ -288,8 +310,8 @@ final class ServerPanel extends LauncherPanel.Card {
         int count = account == null ? 0 : account.candidates(config.favorites);
         boolean ask = count > 0 && account.status().isEmpty();
         String status = account != null ? account.status()
-                : loginUnavailable ? "Гостевое избранное. Повторите вход в профиле" : "";
-        syncNote.setText(ask ? "Добавить на сайт? · " + count : status);
+                : filters.favorites() || local == LocalFavorites.OFFLINE ? local.note : "";
+        syncNote.setText(ask ? "На сайт? · " + count : status);
         syncNote.setToolTipText(ask ? "Добавить серверы с этого устройства в избранное аккаунта?" : status);
         merge.getParent().setVisible(ask);
         syncBar.setVisible(ask || !status.isEmpty() && !(filters.favorites() && account != null && account.entries().isEmpty()));
@@ -455,13 +477,16 @@ final class ServerPanel extends LauncherPanel.Card {
     }
 
     void applyFilters() {
-        title.setText(filters.favorites() ? "Избранное" : "Топ серверов");
+        boolean favorites = filters.favorites();
+        title.setText(!favorites ? "Топ серверов" : account == null ? "На устройстве" : "Избранное сайта");
+        filters.favoritesButton.setIcon(favorites ? LauncherIcon.SERVERS : LauncherIcon.STAR);
+        filters.favoritesButton.setText(favorites ? "К рейтингу" : "Избранное");
         updateSyncBar();
         var page = filters.apply(config, currentPage, ranking, search.getText(), account == null ? null : account.entries());
         if (page.isEmpty()) {
             if (filters.favorites() && (account == null ? config.favorites.isEmpty() : account.entries().isEmpty())) {
                 message(account != null && !account.status().isEmpty()
-                        ? account.status() : "Добавьте сервер в избранное");
+                        ? account.status() : "Нажмите звезду в карточке сервера");
             } else if (filters.source.getSelectedItem() == ServerFilters.Source.RECENT && config.recentServers.isEmpty()) {
                 message("Нет недавних серверов");
             } else message("Ничего не найдено");

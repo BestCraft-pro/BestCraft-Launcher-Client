@@ -145,16 +145,27 @@ final class LauncherPanel extends JPanel {
         repaint();
     }
 
+    void showFavorites() {
+        sheets.close();
+        if (!servers.isVisible()) openServers();
+        servers.showFavorites();
+        servers.search.requestFocusInWindow();
+    }
+
     void showServers() {
         if (sheets.isVisible()) return;
         if (servers.isVisible()) {
             showHome();
             return;
         }
-        rankingOrigin = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-        deck.showRanking(true);
+        openServers();
         servers.refreshFavorites();
         servers.search.requestFocusInWindow();
+    }
+
+    private void openServers() {
+        rankingOrigin = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        deck.showRanking(true);
     }
 
     void showHome() {

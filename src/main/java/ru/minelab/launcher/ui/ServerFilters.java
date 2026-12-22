@@ -23,6 +23,7 @@ final class ServerFilters extends JPanel {
     }
 
     final JComboBox<Source> source = new JComboBox<>(Source.values());
+    final JButton favoritesButton = button("Избранное", LauncherIcon.STAR, "nav");
     final JCheckBox compatible = new JCheckBox("Подходит выбранная версия");
     final JSpinner minimum = new JSpinner(new SpinnerNumberModel(0, 0, 1000000, 1));
     final JComboBox<String> mode = new JComboBox<>();
@@ -44,7 +45,11 @@ final class ServerFilters extends JPanel {
         filters.setPreferredSize(scaledSize(36, 36));
         filters.setToolTipText("Фильтры по версии, онлайну и режиму игры");
         filters.getAccessibleContext().setAccessibleName("Фильтры серверов");
-        row.add(filters, BorderLayout.EAST);
+        var actions = transparent(new BorderLayout(px(4), 0));
+        favoritesButton.setPreferredSize(scaledSize(150, 36));
+        actions.add(favoritesButton);
+        actions.add(filters, BorderLayout.EAST);
+        row.add(actions, BorderLayout.EAST);
         add(row);
         previous.setPreferredSize(scaledSize(40, 30));
         next.setPreferredSize(scaledSize(40, 30));

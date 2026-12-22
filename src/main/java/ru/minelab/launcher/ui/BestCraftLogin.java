@@ -2,9 +2,11 @@ package ru.minelab.launcher.ui;
 
 import ru.minelab.launcher.auth.BestCraftClient;
 import ru.minelab.launcher.auth.LauncherTokenStore;
+import ru.minelab.launcher.ui.ServerPanel.LocalFavorites;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.Executors;
@@ -34,6 +36,7 @@ final class BestCraftLogin implements AutoCloseable {
     private String session;
     private boolean closed;
     private JButton saveNickname;
+    private JLabel waitingHint;
     private Object starting;
     private java.util.concurrent.ScheduledFuture<?> timer;
     private BestCraftClient.Ticket pending;
@@ -81,7 +84,10 @@ final class BestCraftLogin implements AutoCloseable {
         }
         boolean waiting = starting != null || pending != null;
         if (saveNickname != null) saveNickname.setEnabled(!waiting);
-        if (waiting) panel.add(text("Если закрыть окно, вход отменится.", 13, false), BorderLayout.CENTER);
+        if (waiting) {
+            waitingHint = text("Если закрыть окно, вход отменится.", 13, false);
+            panel.add(waitingHint, BorderLayout.CENTER);
+        }
         panel.revalidate();
         panel.repaint();
         ui.updateNickname();
@@ -92,7 +98,11 @@ final class BestCraftLogin implements AutoCloseable {
     }
 
     private void guest(String message) {
-        ui.servers.loginUnavailable(false);
+        guest(message, LocalFavorites.GUEST);
+    }
+
+    private void guest(String message, LocalFavorites reason) {
+        ui.servers.localFavorites(reason);
         profile = null;
         session = null;
         show("Аккаунт BestCraft", message != null ? message : store.supported()
@@ -118,7 +128,7 @@ final class BestCraftLogin implements AutoCloseable {
     }
 
     private void unavailable(String token, String message) {
-        ui.servers.loginUnavailable(true);
+        ui.servers.localFavorites(LocalFavorites.OFFLINE);
         session = token;
         show("Аккаунт BestCraft", message, action("Повторить", this::restore),
                 action("Забыть вход", this::logout));
@@ -141,7 +151,8 @@ final class BestCraftLogin implements AutoCloseable {
                     pending = ticket;
                     String ttl = ticket.expiresIn() % 60 == 0 ? ticket.expiresIn() / 60 + " мин." : ticket.expiresIn() + " сек.";
                     show(ticket.userCode(), "Введите код на bestcraft.pro/launcher/connect за " + ttl,
-                            action("Открыть сайт", browser), action("Отменить", this::cancel));
+                            action("Копировать", () -> copyCode(ticket)), action("Открыть сайт", browser),
+                            action("Отменить", this::cancel));
                     schedule(ticket, System.nanoTime() + TimeUnit.SECONDS.toNanos(ticket.expiresIn()));
                     browser.run();
                 });
@@ -155,6 +166,18 @@ final class BestCraftLogin implements AutoCloseable {
         });
     }
 
+    private void copyCode(BestCraftClient.Ticket ticket) {
+        if (pending != ticket) return;
+        String feedback;
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(ticket.userCode()), null);
+            feedback = "Код скопирован. Оставьте это окно открытым.";
+        } catch (IllegalStateException | SecurityException | HeadlessException unavailable) {
+            feedback = "Введите код вручную на сайте BestCraft.";
+        }
+        waitingHint.setText(feedback);
+    }
+
     private void schedule(BestCraftClient.Ticket ticket, long deadline) {
         timer = worker.schedule(() -> {
             if (System.nanoTime() >= deadline) {
@@ -163,8 +186,8 @@ final class BestCraftLogin implements AutoCloseable {
             }
             try {
                 var poll = api.poll(ticket);
-                later(() -> {
-                    if (pending != ticket) {
+                SwingUtilities.invokeLater(() -> {
+                    if (closed || pending != ticket) {
                         if (poll.status() == BestCraftClient.Status.APPROVED) revoke(poll.token());
                         return;
                     }
@@ -204,11 +227,11 @@ final class BestCraftLogin implements AutoCloseable {
                 if (fresh && pending != ticket) return;
                 pending = null;
                 exchanging = null;
-                ui.servers.loginUnavailable(false);
+                ui.servers.localFavorites(account.favorites() ? LocalFavorites.GUEST : LocalFavorites.NO_ACCESS);
                 profile = account;
                 session = token;
                 if (account.favorites()) {
-                    ui.servers.bindFavorites(directory, api, token, account.id(), this::logout);
+                    ui.servers.bindFavorites(directory, api, token, account.id(), this::accessLost);
                 }
                 boolean save = fresh && remember.isSelected();
                 signedIn(!fresh ? "Вход сохранён на этом устройстве."
@@ -237,7 +260,7 @@ final class BestCraftLogin implements AutoCloseable {
             } else if (error instanceof BestCraftClient.RequestFailure failure && failure.status == 401) {
                 boolean cleared = clear();
                 later(() -> {
-                    if (cleared) guest(message(error));
+                    if (cleared) guest(message(error), LocalFavorites.EXPIRED);
                     else unavailable(token, "Не удалось удалить истёкшую сессию.");
                 });
             } else later(() -> unavailable(token, message(error)));
@@ -245,12 +268,28 @@ final class BestCraftLogin implements AutoCloseable {
     }
 
     private void signedIn(String detail) {
-        show(profile.name() + "  ·  BestCraft", detail, action("Выйти из BestCraft", this::logout));
+        show(profile.name() + "  ·  BestCraft", detail,
+                action("Избранное", ui::showFavorites), action("Выйти из BestCraft", this::logout));
         panel.add(text(profile.favorites() ? "Избранное синхронизируется с сайтом."
-                : "Избранное только на устройстве. Доступ даётся при входе.", 13, false), BorderLayout.CENTER);
+                : "Для синхронизации войдите заново и разрешите доступ.", 13, false), BorderLayout.CENTER);
+    }
+
+    private void accessLost(int status) {
+        if (status == 401) {
+            logout(true);
+            return;
+        }
+        ui.servers.unbindFavorites();
+        ui.servers.localFavorites(LocalFavorites.NO_ACCESS);
+        profile = new BestCraftClient.Profile(profile.id(), profile.username(), profile.displayName(), false);
+        signedIn("Сайт не дал доступ к избранному.");
     }
 
     private void logout() {
+        logout(false);
+    }
+
+    private void logout(boolean expired) {
         ui.servers.unbindFavorites();
         var token = session;
         session = null;
@@ -258,8 +297,8 @@ final class BestCraftLogin implements AutoCloseable {
         show("Аккаунт BestCraft", "Завершаем сессию…");
         worker.execute(() -> {
             boolean cleared = clear();
-            boolean revoked = token == null;
-            if (token != null) {
+            boolean revoked = expired || token == null;
+            if (!revoked) {
                 try {
                     api.revoke(token);
                     revoked = true;
@@ -270,6 +309,7 @@ final class BestCraftLogin implements AutoCloseable {
             boolean success = revoked;
             later(() -> {
                 if (!cleared) unavailable(token, "Не удалось удалить данные входа с устройства.");
+                else if (expired) guest("Срок входа истёк. Войдите снова.", LocalFavorites.EXPIRED);
                 else guest(success ? "Вы вышли из аккаунта." : "Вход удалён с устройства. Сервер не подтвердил выход.");
             });
         });
@@ -315,9 +355,11 @@ final class BestCraftLogin implements AutoCloseable {
     }
 
     @Override public void close() {
+        if (closed) return;
         closed = true;
         ui.servers.unbindFavorites();
         cancel();
-        worker.shutdown();
+        // Let in-flight start/poll callbacks enqueue cancellation or revocation before shutdown.
+        worker.execute(() -> SwingUtilities.invokeLater(worker::shutdown));
     }
 }

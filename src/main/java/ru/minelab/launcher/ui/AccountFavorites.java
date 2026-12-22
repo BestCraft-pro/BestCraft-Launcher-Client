@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 
 /** One instance per verified, consenting account. UI callbacks from a closed session are ignored. */
@@ -18,7 +19,7 @@ final class AccountFavorites implements AutoCloseable {
     private final BestCraftClient api;
     private final String token;
     private final Runnable changed;
-    private final Runnable unauthorized;
+    private final IntConsumer accessLost;
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "BestCraft favorites");
         thread.setDaemon(true);
@@ -37,11 +38,11 @@ final class AccountFavorites implements AutoCloseable {
     private String status = "Загружаем избранное…";
 
     AccountFavorites(Path directory, BestCraftClient api, String token, long owner,
-                     List<LauncherConfig.Bookmark> guest, Runnable changed, Runnable unauthorized) {
+                     List<LauncherConfig.Bookmark> guest, Runnable changed, IntConsumer accessLost) {
         this.api = api;
         this.token = token;
         this.changed = changed;
-        this.unauthorized = unauthorized;
+        this.accessLost = accessLost;
         retry.setRepeats(false);
         worker.execute(() -> {
             try {
@@ -138,7 +139,7 @@ final class AccountFavorites implements AutoCloseable {
                     syncing = again = false;
                     int code = failure instanceof BestCraftClient.RequestFailure error ? error.status : 0;
                     if (code == 401 || code == 403) {
-                        unauthorized.run();
+                        accessLost.accept(code);
                         return;
                     }
                     status = code == 429 ? "Лимит запросов. Повторим через минуту"
