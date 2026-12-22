@@ -60,6 +60,10 @@ final class BestCraftLogin implements AutoCloseable {
         guest(null);
     }
 
+    BestCraftClient.Social social() {
+        return profile != null && profile.friends() ? api.new Social(session, profile.username()) : null;
+    }
+
     String accountName() { return profile == null ? null : profile.name(); }
 
     private JLabel text(String value, int size, boolean title) {
@@ -281,7 +285,7 @@ final class BestCraftLogin implements AutoCloseable {
         }
         ui.servers.unbindFavorites();
         ui.servers.localFavorites(LocalFavorites.NO_ACCESS);
-        profile = new BestCraftClient.Profile(profile.id(), profile.username(), profile.displayName(), false);
+        profile = new BestCraftClient.Profile(profile.id(), profile.username(), profile.displayName(), false, profile.friends());
         signedIn("Сайт не дал доступ к избранному.");
     }
 

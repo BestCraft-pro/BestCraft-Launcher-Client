@@ -27,6 +27,7 @@ import ru.minelab.launcher.minecraft.ModCatalog;
 import ru.minelab.launcher.minecraft.OptionsWriter;
 import ru.minelab.launcher.minecraft.ServerListWriter;
 import ru.minelab.launcher.minecraft.VersionManifestService;
+import ru.minelab.launcher.minecraft.WorldChannel;
 import ru.minelab.launcher.minecraft.WorldLink;
 import ru.minelab.launcher.minecraft.WorldPack;
 import ru.minelab.launcher.util.LogFiles;
@@ -70,7 +71,8 @@ public final class LauncherFrame extends JFrame {
     private final LauncherPanel ui;
     private boolean restoringInstance;
     private GameSession.Running running;
-    private WorldLink world;
+    private WorldChannel world;
+    private FriendsDialog socialDialog;
     private String previousBuild;
     private WorldDialog invitations;
 
@@ -490,9 +492,29 @@ public final class LauncherFrame extends JFrame {
                     JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) disconnectWorld();
             return;
         }
-        if (running == null && (ui.isBusy() || WorldLink.configured() && !validNickname())) return;
+        if (running == null && ui.isBusy()) return;
+        var social = ui.login.social();
+        FriendsDialog.Choice choice = null;
+        if (social != null) {
+            var dialog = new FriendsDialog(this, social, running != null);
+            socialDialog = dialog;
+            dialog.setVisible(true);
+            socialDialog = null;
+            choice = dialog.choice();
+            if (choice == null || ui.login.social() == null) return;
+        } else if (!WorldLink.configured()) {
+            String hint = ui.login.accountName() == null
+                    ? "Войдите через BestCraft.pro и разрешите доступ к друзьям и совместной игре."
+                    : "Выйдите из BestCraft и войдите снова. Включите «Друзья и совместная игра» на сайте.";
+            if (running != null) {
+                JOptionPane.showMessageDialog(this, hint + "\nПрофиль доступен после закрытия игры.", "Друзья", JOptionPane.INFORMATION_MESSAGE);
+            } else if (JOptionPane.showConfirmDialog(this, hint + "\nОткрыть профиль?", "Друзья BestCraft",
+                    JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) ui.editNickname();
+            return;
+        }
+        if (running == null && !validNickname()) return;
         updates.cancel();
-        invitations = new WorldDialog(this, ui, configDir, running, modCatalog, modInstaller, this::connected);
+        invitations = new WorldDialog(this, ui, configDir, running, modCatalog, modInstaller, this::connected, social, choice);
         invitations.setVisible(true);
         invitations = null;
         if (!ui.isBusy()) {
@@ -504,7 +526,13 @@ public final class LauncherFrame extends JFrame {
     private void connected(WorldDialog.Session session) {
         GameSession.Running host = running;
         boolean guest = session.previous() != null;
-        if (!guest && host == null) { session.link().close(); return; }
+        if (session.link().isClosed() || !guest && host == null) {
+            session.link().close();
+            if (guest && !session.previous().equals(config.activeInstanceId()))
+                updateInstances(c -> c.selectInstance(session.previous()), "Сборка восстановлена");
+            ui.setStatus("Сеанс закрыт. Попросите новое приглашение.", true);
+            return;
+        }
         world = session.link();
         if (guest) {
             previousBuild = session.previous();
@@ -560,6 +588,7 @@ public final class LauncherFrame extends JFrame {
         updates.cancel();
         ui.setBusy(true);
         var game = config.gameDirectory();
+        var invitation = world;
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         executor.submit(() -> {
             CrashDiagnosis failure = null;
@@ -580,6 +609,8 @@ public final class LauncherFrame extends JFrame {
                     ProcessBuilder command = minecraftProcessBuilder.build(installation, session,
                             server == null ? friend : server.target(), javaPath);
                     syncMapPlaces();
+                    if (friend != null && (invitation == null || invitation.isClosed()))
+                        throw new IOException("Сеанс закрыт. Попросите новое приглашение.");
                     return GameSession.monitor(command, game, state ->
                             SwingUtilities.invokeLater(() -> gameStarted(state, server)));
                 });
@@ -617,6 +648,7 @@ public final class LauncherFrame extends JFrame {
         boolean started = running != null;
         running = null;
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        if (socialDialog != null) socialDialog.dispose();
         if (invitations != null) invitations.dispose();
         disconnectWorld();
         ui.setBusy(false);

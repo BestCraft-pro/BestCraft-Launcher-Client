@@ -33,7 +33,7 @@ public final class BestCraftClient {
     public record Poll(Status status, String token) {
         @Override public String toString() { return "Poll[" + status + "]"; }
     }
-    public record Profile(long id, String username, String displayName, boolean favorites) {
+    public record Profile(long id, String username, String displayName, boolean favorites, boolean friends) {
         public String name() { return displayName == null || displayName.isBlank() ? username : displayName; }
     }
 
@@ -104,6 +104,61 @@ public final class BestCraftClient {
             throw new IllegalArgumentException();
         record Change(boolean favorite, UUID operationId, Long entryId, Long observedAt) {}
         request("favorites/" + serverId, "POST", new Change(favorite, operationId, entryId, observedAt), token, Void.class);
+    }
+
+    public enum Relationship { FRIEND, INCOMING, OUTGOING, BLOCKED }
+    public enum Action { REQUEST, ACCEPT, DECLINE, CANCEL, REMOVE, BLOCK, UNBLOCK, ALLOW_REQUESTS, DENY_REQUESTS }
+    public record Friend(String username, String displayName, Relationship state) {}
+    public record Friends(List<Friend> entries, boolean allowRequests) {}
+    public record Offer(String username, String code) {
+        @Override public String toString() { return "Offer[redacted]"; }
+    }
+    private record Offers(List<Offer> offers) {}
+    private record Pass(String pass) {
+        @Override public String toString() { return "Pass[redacted]"; }
+    }
+
+    /** Bound once to the account that opened the dialog. No credentials in the view model. */
+    public final class Social {
+        private final String token;
+        private final String username;
+
+        public Social(String token, String username) {
+            this.token = token;
+            this.username = username;
+        }
+
+        public String username() { return username; }
+
+        public Friends list() throws IOException, InterruptedException {
+            var friends = request("friends", "GET", null, token, Friends.class);
+            if (friends.entries() == null || friends.entries().stream().anyMatch(f -> f == null
+                    || f.username() == null || f.state() == null || f.displayName() == null)) throw new RequestFailure(0);
+            return friends;
+        }
+
+        public void change(Action action, String target) throws IOException, InterruptedException {
+            record Change(Action action, String username, String expectedUsername) {}
+            request("friends", "POST", new Change(action, target, username), token, Void.class);
+        }
+
+        public List<Offer> invitations() throws IOException, InterruptedException {
+            var offers = request("worlds", "GET", null, token, Offers.class);
+            if (offers.offers() == null || offers.offers().stream().anyMatch(o -> o == null
+                    || o.username() == null || o.code() == null)) throw new RequestFailure(0);
+            return offers.offers();
+        }
+
+        public ru.minelab.launcher.minecraft.WorldChannel open(String target, String code, String nickname)
+                throws IOException, InterruptedException {
+            record Play(String username, String code, String nickname) {
+                @Override public String toString() { return "Play[redacted]"; }
+            }
+            var pass = request("worlds", "POST", new Play(target, code, nickname), token, Pass.class);
+            if (!validSecret(pass.pass())) throw new RequestFailure(0);
+            var ws = URI.create(endpoint.resolve("worlds/play").toString().replaceFirst("^http", "ws"));
+            return ru.minelab.launcher.minecraft.FriendLink.open(http, ws, pass.pass());
+        }
     }
 
     public void revoke(String token) throws IOException, InterruptedException {

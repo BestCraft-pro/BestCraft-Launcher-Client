@@ -187,6 +187,62 @@ class BestCraftClientTest {
         assertTrue(snapshot().isEmpty());
     }
 
+    @Test void friendsRequireSeparateConsentAndUseTheAccountThatOpenedTheDialog() throws Exception {
+        reply.set(new Reply(200, """
+                {"id":42,"username":"Owner","favorites":true}
+                """));
+        assertFalse(client.me(TOKEN).friends());
+        reply.set(new Reply(200, """
+                {"id":42,"username":"Owner","friends":true}
+                """));
+        var profile = client.me(TOKEN);
+        assertTrue(profile.friends());
+        assertFalse(profile.favorites());
+        var social = client.new Social(TOKEN, profile.username());
+        reply.set(new Reply(200, """
+                {"entries":[{"username":"player","displayName":"Alex","state":"INCOMING"}],"allowRequests":true}
+                """));
+        var list = social.list();
+        assertTrue(list.allowRequests());
+        assertEquals(BestCraftClient.Relationship.INCOMING, list.entries().getFirst().state());
+        reply.set(new Reply(204, ""));
+        social.change(BestCraftClient.Action.ACCEPT, "player");
+        var request = snapshot().getLast();
+        assertTrue(request.startsWith("POST /api/launcher/friends Bearer " + TOKEN + " "));
+        var change = JsonParser.parseString(request.substring(request.indexOf('{'))).getAsJsonObject();
+        assertEquals("Owner", change.get("expectedUsername").getAsString());
+        assertEquals("player", change.get("username").getAsString());
+        assertEquals("ACCEPT", change.get("action").getAsString());
+        assertFalse(change.toString().contains(TOKEN));
+    }
+
+    @Test void invitationsArePrivateAndInvalidPassesNeverReachTheUpgrade() throws Exception {
+        var social = client.new Social(TOKEN, "Owner");
+        reply.set(new Reply(200, """
+                {"offers":[{"username":"player","code":"BC-ABCDEFGH22"}]}
+                """));
+        var offer = social.invitations().getFirst();
+        assertEquals("BC-ABCDEFGH22", offer.code());
+        assertFalse(offer.toString().contains(offer.code()));
+        reply.set(new Reply(200, """
+                {"pass":"too-short"}
+                """));
+        assertThrows(BestCraftClient.RequestFailure.class, () -> social.open(null, offer.code(), "Explorer"));
+        assertEquals(2, snapshot().size());
+        assertTrue(snapshot().getFirst().startsWith("GET /api/launcher/worlds Bearer " + TOKEN));
+        assertTrue(snapshot().getLast().startsWith("POST /api/launcher/worlds Bearer " + TOKEN));
+        assertFalse(snapshot().getLast().split(" ")[1].contains(offer.code()));
+        reply.set(new Reply(403, TOKEN + offer.code()));
+        var denied = assertThrows(BestCraftClient.RequestFailure.class, social::list);
+        assertEquals(403, denied.status);
+        assertFalse(denied.getMessage().contains(TOKEN));
+        assertFalse(denied.getMessage().contains(offer.code()));
+        reply.set(new Reply(200, """
+                {"entries":[{"username":"other","displayName":"Alex","state":"UNKNOWN"}]}
+                """));
+        assertThrows(BestCraftClient.RequestFailure.class, social::list);
+    }
+
     private static String ticketJson(int expires, int interval) {
         return "{\"deviceCode\":\"" + DEVICE + "\",\"userCode\":\"ABCD-EFGH\",\"expiresIn\":" + expires + ",\"interval\":" + interval + "}";
     }
