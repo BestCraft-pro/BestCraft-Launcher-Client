@@ -87,7 +87,7 @@ public final class LauncherFrame extends JFrame {
         this.modCatalog = new ModCatalog(modInstaller);
         this.authStore = new AuthStore(configDir);
 
-        writeLauncherLog("Launcher build: " + config.launcherVersion);
+        writeLauncherLog("Launcher build: " + config.buildVersion());
         BufferedImage logo = LauncherTheme.logo(256);
         setIconImage(logo);
         if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {

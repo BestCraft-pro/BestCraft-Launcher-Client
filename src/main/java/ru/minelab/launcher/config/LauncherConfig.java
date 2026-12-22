@@ -30,6 +30,12 @@ public final class LauncherConfig {
     transient String savedSnapshot;
     private InstanceState instances = new InstanceState();
 
+    /** Saved profiles can predate the installed launcher. */
+    public String buildVersion() {
+        String version = LauncherConfig.class.getPackage().getImplementationVersion();
+        return version == null ? launcherVersion : version;
+    }
+
     public static LauncherConfig defaults() {
         LauncherConfig config = new LauncherConfig();
         config.launcherName = "BCLauncher";

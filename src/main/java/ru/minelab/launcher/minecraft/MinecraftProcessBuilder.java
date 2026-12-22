@@ -173,7 +173,7 @@ public final class MinecraftProcessBuilder {
         values.put("version_type", config.launcherName);
         values.put("natives_directory", path(installation.nativesDirectory()));
         values.put("launcher_name", config.launcherName);
-        values.put("launcher_version", config.launcherVersion);
+        values.put("launcher_version", config.buildVersion());
         values.put("library_directory", path(installation.librariesDirectory()));
         values.put("classpath_separator", os.classpathSeparator());
         values.put("classpath", classpath(installation.classpath()));
