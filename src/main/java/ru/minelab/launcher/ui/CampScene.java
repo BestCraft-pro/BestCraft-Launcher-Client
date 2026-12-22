@@ -306,7 +306,7 @@ final class CampScene extends JPanel {
         g.drawString("Лаунчер для Minecraft", x, gutter + px(55));
         x = gutter + px(18);
         g.setFont(body(compact ? 10 : 11, false));
-        drawText(g, "BestCraft Launcher " + ui.config.launcherVersion, x, bottom - px(55), side - px(30));
+        drawText(g, "BestCraft Launcher " + ui.config.buildVersion(), x, bottom - px(55), side - px(30));
         drawText(g, "Не связан с Mojang AB.", x, bottom - px(40), side - px(30));
         drawText(g, "Minecraft — товарный знак Mojang.", x, bottom - px(25), side - px(30));
     }

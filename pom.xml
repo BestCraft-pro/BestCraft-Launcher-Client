@@ -18,6 +18,9 @@
 
     <properties>
         <windows.icon/>
+        <windows.runtime>%JAVA_HOME%;%PATH%</windows.runtime>
+        <windows.file.version>1.0.0.0</windows.file.version>
+        <launcher.version>${project.version}</launcher.version>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -131,6 +134,9 @@
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>ru.minelab.launcher.BCLauncher</mainClass>
+                                    <manifestEntries>
+                                        <Implementation-Version>${launcher.version}</Implementation-Version>
+                                    </manifestEntries>
                                 </transformer>
                             </transformers>
                         </configuration>
@@ -185,19 +191,19 @@
                                         <mainClass>ru.minelab.launcher.BCLauncher</mainClass>
                                     </classPath>
                                     <jre>
-                                        <path>%JAVA_HOME%;%PATH%</path>
+                                        <path>${windows.runtime}</path>
                                         <minVersion>21</minVersion>
                                         <requires64Bit>true</requires64Bit>
                                         <initialHeapSize>1024</initialHeapSize>
                                         <maxHeapSize>4096</maxHeapSize>
                                     </jre>
                                     <versionInfo>
-                                        <fileVersion>1.0.0.0</fileVersion>
-                                        <txtFileVersion>${project.version}</txtFileVersion>
+                                        <fileVersion>${windows.file.version}</fileVersion>
+                                        <txtFileVersion>${launcher.version}</txtFileVersion>
                                         <fileDescription>BCLauncher</fileDescription>
                                         <copyright>BestCraft</copyright>
-                                        <productVersion>1.0.0.0</productVersion>
-                                        <txtProductVersion>${project.version}</txtProductVersion>
+                                        <productVersion>${windows.file.version}</productVersion>
+                                        <txtProductVersion>${launcher.version}</txtProductVersion>
                                         <productName>BCLauncher</productName>
                                         <companyName>BestCraft</companyName>
                                         <internalName>BCLauncher</internalName>
