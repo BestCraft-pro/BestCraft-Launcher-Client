@@ -1,5 +1,6 @@
 package ru.minelab.launcher.ui;
 
+import ru.minelab.launcher.auth.BestCraftClient;
 import ru.minelab.launcher.config.ConfigStore;
 import ru.minelab.launcher.config.LauncherConfig;
 import ru.minelab.launcher.minecraft.*;
@@ -18,8 +19,10 @@ import static ru.minelab.launcher.ui.LauncherTheme.*;
 
 /** The dialog owns its pending socket until the user explicitly accepts the session. */
 final class WorldDialog extends GameDialog {
-    record Session(WorldLink link, int port, WorldPack pack, String previous) {}
-    private record Invitation(WorldLink link, int port, WorldPack pack, String code) {}
+    record Session(WorldChannel link, int port, WorldPack pack, String previous) {}
+    private record Invitation(WorldChannel link, int port, WorldPack pack, String code) {
+        @Override public String toString() { return "Invitation[redacted]"; }
+    }
     private record Preview(WorldPack pack, boolean same, ModInstaller.ModPlan plan) {}
     private final LauncherConfig config;
     private final Path configDir;
@@ -33,11 +36,14 @@ final class WorldDialog extends GameDialog {
     private final JTextField code = new JTextField();
     private final JTextArea info = paragraph("");
     private final JPanel actions = LauncherPanel.transparent(new GridLayout(1, 0, px(8), 0));
-    private volatile WorldLink pending;
+    private final BestCraftClient.Social social;
+    private final FriendsDialog.Choice choice;
+    private volatile WorldChannel pending;
     private volatile boolean disposed;
 
     WorldDialog(Window owner, LauncherPanel ui, Path configDir, GameSession.Running game,
-                ModCatalog catalog, ModInstaller installer, Consumer<Session> accepted) {
+                ModCatalog catalog, ModInstaller installer, Consumer<Session> accepted,
+                BestCraftClient.Social social, FriendsDialog.Choice choice) {
         super(owner, "Играть с другом", 565, 400);
         this.config = ui.config;
         this.configDir = configDir;
@@ -45,6 +51,8 @@ final class WorldDialog extends GameDialog {
         this.catalog = catalog;
         this.installer = installer;
         this.accepted = accepted;
+        this.social = social;
+        this.choice = choice;
         mc = String.valueOf(ui.versions.getSelectedItem());
         nickname = ui.nickname.getText().strip();
         loader = (LoaderType) ui.loaders.getSelectedItem();
@@ -58,7 +66,8 @@ final class WorldDialog extends GameDialog {
         code.setPreferredSize(scaledSize(360, 43));
         code.getAccessibleContext().setAccessibleName("Код или ссылка приглашения");
         code.putClientProperty("JTextField.placeholderText", game == null ? "Код или ссылка приглашения" : "Код появится здесь");
-        code.setEditable(game == null && WorldLink.configured());
+        code.setEditable(game == null && (social != null || WorldLink.configured()));
+        if (choice != null && choice.code() != null) code.setText(choice.code());
         intro.add(code);
         root.add(intro, BorderLayout.NORTH);
         root.add(scroll(info));
@@ -67,22 +76,25 @@ final class WorldDialog extends GameDialog {
         bottom.add(actions);
         root.add(bottom, BorderLayout.SOUTH);
         setContentPane(root);
-        if (!WorldLink.configured()) {
+        if (social == null && !WorldLink.configured()) {
             info.setText("В этой сборке ещё не подключён сервис приглашений BestCraft.\n\n"
                     + "Для игры в одной сети откройте мир в меню паузы Minecraft. Друг сможет найти его в «Сетевой игре».");
             code.setVisible(false);
             buttons("Закрыть");
         } else if (game == null) {
-            info.setText("Вставьте приглашение от друга. Хозяин увидит ваш ник и подтвердит вход. "
+            info.setText((code.getText().isBlank() ? "Вставьте приглашение от друга. " : "Вас приглашает " + choice.displayName() + ". ")
+                    + "Хозяин увидит ваш ник и подтвердит вход. "
                     + "Вы сможете проверить сборку до скачивания.\n\nЧтобы пригласить друга, запустите одиночный мир, "
                     + "откройте его для сети и вернитесь сюда.");
-            var check = action("Проверить сборку", true, this::request);
+            var check = action("Запросить вход", true, this::request);
             code.addActionListener(e -> { if (code.isEditable()) request(); });
             buttons("Отмена", check);
         } else {
-            info.setText("В меню паузы откройте мир для локальной сети. Создайте код и передайте его только другу. "
-                    + "Он действует один раз в течение 10 минут. Игра по сети останется доступна в вашей локальной сети.");
-            buttons("Закрыть", action("Создать код", true, this::invite));
+            info.setText((social == null ? "Создайте код и передайте его только другу."
+                    : "Приглашение получит только " + choice.displayName() + " @" + choice.username() + ". Друг увидит его в лаунчере.")
+                    + "\n\nВ меню паузы откройте мир для локальной сети. Приглашение действует один раз в течение 10 минут. "
+                    + "Мир останется доступен в вашей локальной сети.");
+            buttons("Закрыть", action(social == null ? "Создать код" : "Пригласить", true, this::invite));
         }
     }
 
@@ -94,8 +106,8 @@ final class WorldDialog extends GameDialog {
         actions.repaint();
     }
 
-    private WorldLink connect() throws IOException {
-        var link = WorldLink.connect();
+    private WorldChannel connect(String id) throws IOException, InterruptedException {
+        var link = social == null ? WorldLink.connect() : social.open(choice.username(), id, id == null ? null : nickname);
         pending = link;
         if (disposed || Thread.currentThread().isInterrupted()) {
             link.close();
@@ -110,16 +122,16 @@ final class WorldDialog extends GameDialog {
             if (!releases.contains(mc)) throw new IOException("Для приглашения выберите релиз Minecraft.");
             int port = WorldLink.publishedPort(game);
             WorldPack pack = WorldPack.share(config.gameDirectory(), mc, loader, catalog);
-            var link = connect();
+            var link = connect(null);
             return new Invitation(link, port, pack, link.invite());
         }, invitation -> {
             String id = invitation.code();
             code.setText(id);
             buttons("Отозвать", action("Копировать код", false, () -> copy(id)),
-                    action("Ссылка", false, () -> copy("bestcraft://join/" + id)));
+                    action("Копировать ссылку", false, () -> copy("bestcraft://join/" + id)));
             run(false, "Ждём друга · код на 10 минут", () -> invitation.link().awaitGuest(), name -> {
                 code.setVisible(false);
-                info.setText("Войти хочет " + name + ". Подтвердите ник у друга до входа. Никнейм сам по себе "
+                info.setText("Войти хочет " + (social == null ? "" : choice.displayName() + " ") + name + ". Подтвердите ник у друга до входа. Никнейм сам по себе "
                         + "не подтверждает личность.\n\nПосле разрешения друг увидит версию игры, загрузчик и список модов.");
                 buttons("Отклонить", action("Разрешить вход", true, () -> {
                     buttons("Отмена");
@@ -135,7 +147,7 @@ final class WorldDialog extends GameDialog {
     private void copy(String value) {
         try {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null);
-            note("Скопировано", false);
+            note("Друг может вставить приглашение в «Ввести код мира».", false);
         } catch (IllegalStateException unavailable) {
             note("Буфер обмена занят. Выделите код и скопируйте вручную.", true);
         }
@@ -148,7 +160,7 @@ final class WorldDialog extends GameDialog {
         code.setEditable(false);
         buttons("Отмена");
         run(false, "Ждём подтверждения хозяина и сверяем моды…", () -> {
-            WorldPack pack = connect().request(id, nickname);
+            WorldPack pack = connect(id).request(id, nickname);
             if (!releases.contains(pack.minecraft())) throw new IOException("Обновите список версий Minecraft.");
             boolean same = pack.matches(config.gameDirectory(), mc, loader);
             return new Preview(pack, same, same ? null : pack.resolve(catalog));
@@ -195,6 +207,11 @@ final class WorldDialog extends GameDialog {
                     throw failure;
                 }
             }
+            if (link.isClosed()) {
+                if (!old.equals(config.activeInstanceId()))
+                    ConfigStore.updateInstances(configDir, config, c -> c.selectInstance(old));
+                throw new java.io.EOFException();
+            }
             return new Session(link, port, pack, old);
         }, this::handoff);
     }
@@ -213,12 +230,20 @@ final class WorldDialog extends GameDialog {
             code.setEditable(true);
             code.selectAll();
             code.requestFocusInWindow();
-            buttons("Отмена", action("Проверить сборку", true, this::request));
+            buttons("Отмена", action("Запросить вход", true, this::request));
         } else {
             code.setText("");
-            buttons("Закрыть", action("Создать код", true, this::invite));
+            buttons("Закрыть", action(social == null ? "Создать код" : "Пригласить", true, this::invite));
         }
-        if (cause instanceof java.net.SocketTimeoutException || cause instanceof java.io.EOFException)
+        if (cause instanceof BestCraftClient.RequestFailure failure) {
+            note(switch (failure.status) {
+                case 401, 403 -> "Войдите заново и разрешите совместную игру.";
+                case 404 -> "Приглашение недоступно. Проверьте код и список друзей.";
+                case 409 -> "У вас уже есть открытый сеанс.";
+                case 429 -> "Слишком много попыток. Повторите через минуту.";
+                default -> "Не удалось открыть сеанс BestCraft.";
+            }, true);
+        } else if (cause instanceof java.net.SocketTimeoutException || cause instanceof java.io.EOFException)
             note("Время вышло или сеанс закрыт. Потребуется новый код.", true);
         else if (cause instanceof java.net.SocketException || cause instanceof javax.net.ssl.SSLException)
             note("Не удалось подключиться к сервису приглашений.", true);

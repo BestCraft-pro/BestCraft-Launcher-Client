@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /** A single-use invitation. The only possible local destination is the active game's LAN world. */
-public final class WorldLink implements Closeable {
+public final class WorldLink implements WorldChannel {
     static final int TIMEOUT = 600_000;
     static final int PROTOCOL = 0x42435701;
     private static final Pattern CODE = Pattern.compile("BC-[A-HJ-NP-Z2-9]{10}");
